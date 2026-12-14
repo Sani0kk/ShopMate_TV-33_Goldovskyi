@@ -1,0 +1,124 @@
+@startuml
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #37474F
+skinparam class {
+  BackgroundColor #FAFAFF
+  BorderColor #3949AB
+  HeaderBackgroundColor #E8EAF6
+}
+hide empty members
+
+package "data.model" {
+  class Product {
+    +id: Long
+    +title: String
+    +brand: String
+    +category: Category
+    +rating: Double
+    +offers: List<StoreOffer>
+    +specs: Map<String, String>
+    --
+    +bestOffer: StoreOffer?
+    +minPrice / maxPrice: Double
+    +maxDiscount: Int
+  }
+  class StoreOffer {
+    +id: Long
+    +store: Store
+    +price: Double
+    +oldPrice: Double?
+    +inStock: Boolean
+    +deliveryDays: Int
+    +discountPercent: Int?
+  }
+  class Store {
+    +id: Long
+    +name: String
+    +rating: Double
+  }
+  class Review {
+    +author: String
+    +rating: Int
+    +text: String
+  }
+  class Coupon {
+    +code: String
+    +discountPercent: Int?
+    +discountAmount: Double?
+    +minOrder: Double
+    +discountFor(subtotal): Double
+  }
+  class CartItem {
+    +quantity: Int
+    +total: Double
+  }
+  class Order {
+    +id: Long
+    +date: String
+    +status: OrderStatus
+    +delivery: DeliveryMethod
+    +payment: PaymentMethod
+    +total: Double
+  }
+  class OrderItem {
+    +productTitle: String
+    +storeName: String
+    +price: Double
+    +quantity: Int
+  }
+  class User {
+    +name: String
+    +email: String
+    +address: String
+  }
+  enum Category
+  enum OrderStatus
+}
+
+package "data.repository" {
+  interface ShopRepository {
+    +products: StateFlow<List<Product>>
+    +cart: StateFlow<List<CartItem>>
+    +wishlist: StateFlow<Set<Long>>
+    +orders: StateFlow<List<Order>>
+    +addToCart(productId, offerId)
+    +toggleWishlist(productId)
+    +placeOrder(...): Order
+  }
+  class InMemoryShopRepository
+}
+
+package "ui" {
+  class ShopViewModel {
+    +catalog: StateFlow<List<Product>>
+    +cart: StateFlow<CartSummary>
+    +filter: StateFlow<CatalogFilter>
+    +setQuery() / setCategory() / setSort()
+    +applyCoupon(code)
+    +placeOrder(...): Order
+  }
+  class CartSummary {
+    +subtotal / discount / total
+    +savedByComparison: Double
+  }
+  class CatalogFilter
+}
+
+Product "1" *-- "1..*" StoreOffer
+StoreOffer "*" --> "1" Store
+Product "1" o-- "*" Review
+Product --> Category
+CartItem --> Product
+CartItem --> StoreOffer
+Order "1" *-- "1..*" OrderItem
+Order --> OrderStatus
+ShopRepository <|.. InMemoryShopRepository
+ShopViewModel --> ShopRepository
+ShopViewModel ..> CartSummary
+ShopViewModel ..> CatalogFilter
+CartSummary --> Coupon
+CartSummary o-- CartItem
+@enduml

@@ -1,0 +1,64 @@
+@startuml
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #37474F
+skinparam component {
+  BackgroundColor #E8EAF6
+  BorderColor #3949AB
+}
+skinparam database {
+  BackgroundColor #FFF3E0
+  BorderColor #E65100
+}
+skinparam cloud {
+  BackgroundColor #F1F8E9
+  BorderColor #33691E
+}
+skinparam package {
+  BorderColor #9FA8DA
+}
+
+node "Смартфон Android" {
+  package "Шар представлення (UI)" {
+    [MainActivity] as MA
+    [ShopApp\nNavHost + NavigationBar] as NAV
+    [Екрани Compose\nHome, Catalog, Product,\nCart, Checkout, Wishlist,\nProfile, Orders, Coupons, Login] as SCR
+    [ShopMateTheme\nпалітра, типографіка, форми] as TH
+  }
+  package "Шар логіки" {
+    [ShopViewModel\nStateFlow стану] as VM
+  }
+  package "Шар даних" {
+    [ShopRepository] as REP
+    [RemoteDataSource\nRetrofit] as RDS
+    [LocalDataSource\nRoom DAO] as LDS
+    database "SQLite (Room)\nкеш каталогу, кошик,\nобране, історія" as ROOM
+  }
+  [ML Kit\nсканер штрих-кодів] as MLK
+}
+node "Сервер ShopMate (Ktor)" {
+  [REST API\n/products /orders /auth] as API
+  [Сервіси та репозиторії\nсервера] as SRV
+  database "PostgreSQL" as PG
+}
+cloud "Сторонні сервіси" {
+  [API каталогу товарів\n(DummyJSON)] as EXT
+}
+
+MA --> NAV
+NAV --> SCR
+SCR ..> TH
+SCR --> VM : події користувача
+VM --> SCR : стан (StateFlow)
+VM --> REP
+REP --> LDS
+LDS --> ROOM
+REP --> RDS
+RDS --> API : HTTPS, JSON
+API --> SRV
+SRV --> PG
+SRV --> EXT : імпорт товарів і цін
+SCR ..> MLK : сканування
+@enduml

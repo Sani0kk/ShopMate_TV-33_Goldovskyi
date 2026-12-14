@@ -1,0 +1,112 @@
+@startuml
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #37474F
+skinparam class {
+  BackgroundColor #FFFDF7
+  BorderColor #E65100
+  HeaderBackgroundColor #FFE0B2
+}
+hide circle
+hide methods
+entity products {
+  * id : INTEGER <<PK>>
+  --
+  title : TEXT
+  brand : TEXT
+  category : TEXT
+  description : TEXT
+  rating : REAL
+  reviews_count : INTEGER
+  specs : TEXT (JSON)
+  image_url : TEXT
+  updated_at : INTEGER
+}
+entity stores {
+  * id : INTEGER <<PK>>
+  --
+  name : TEXT
+  rating : REAL
+}
+entity offers {
+  * id : INTEGER <<PK>>
+  --
+  product_id : INTEGER <<FK>>
+  store_id : INTEGER <<FK>>
+  price : REAL
+  old_price : REAL
+  in_stock : INTEGER
+  delivery_days : INTEGER
+}
+entity reviews {
+  * id : INTEGER <<PK>>
+  --
+  product_id : INTEGER <<FK>>
+  author : TEXT
+  rating : INTEGER
+  text : TEXT
+  date : TEXT
+}
+entity cart_items {
+  * id : INTEGER <<PK>>
+  --
+  offer_id : INTEGER <<FK, UNIQUE>>
+  quantity : INTEGER
+  added_at : INTEGER
+}
+entity wishlist {
+  * product_id : INTEGER <<PK, FK>>
+  --
+  price_when_added : REAL
+  added_at : INTEGER
+}
+entity coupons {
+  * code : TEXT <<PK>>
+  --
+  title : TEXT
+  discount_percent : INTEGER
+  discount_amount : REAL
+  min_order : REAL
+  valid_until : TEXT
+}
+entity orders {
+  * id : INTEGER <<PK>>
+  --
+  date : TEXT
+  subtotal : REAL
+  discount : REAL
+  delivery_price : REAL
+  status : TEXT
+  delivery : TEXT
+  payment : TEXT
+  address : TEXT
+  coupon_code : TEXT
+}
+entity order_items {
+  * id : INTEGER <<PK>>
+  --
+  order_id : INTEGER <<FK>>
+  product_id : INTEGER
+  product_title : TEXT
+  store_name : TEXT
+  price : REAL
+  quantity : INTEGER
+}
+entity users {
+  * id : INTEGER <<PK>>
+  --
+  name : TEXT
+  email : TEXT
+  phone : TEXT
+  address : TEXT
+}
+products ||--o{ offers
+stores ||--o{ offers
+products ||--o{ reviews
+offers ||--o| cart_items
+products ||--o| wishlist
+orders ||--|{ order_items
+orders }o..o| coupons : coupon_code
+@enduml

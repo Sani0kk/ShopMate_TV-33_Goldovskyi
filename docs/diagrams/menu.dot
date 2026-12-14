@@ -1,0 +1,25 @@
+digraph menu {
+  rankdir=LR; splines=ortho; nodesep=0.25; ranksep=0.6;
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, color="#3949AB", fillcolor="#FAFAFF", margin="0.15,0.07"];
+  edge [color="#5C6BC0", arrowsize=0.7];
+  app [label="ShopMate", fillcolor="#3949AB", fontcolor="white", fontsize=14];
+  subgraph cluster_tabs { label="Нижня панель (5 вкладок)"; fontname="DejaVu Sans"; fontsize=12; style="rounded,dashed"; color="#9FA8DA";
+    home [label="Головна", fillcolor="#E8EAF6"];
+    cat [label="Каталог", fillcolor="#E8EAF6"];
+    cart [label="Кошик", fillcolor="#E8EAF6"];
+    wish [label="Обране", fillcolor="#E8EAF6"];
+    prof [label="Профіль", fillcolor="#E8EAF6"];
+  }
+  app -> {home cat cart wish prof};
+  h1 [label="Пошук"]; h2 [label="Банер купона"]; h3 [label="Категорії"]; h4 [label="Найбільші знижки"]; h5 [label="Популярне"];
+  home -> {h1 h2 h3 h4 h5};
+  c1 [label="Пошук за назвою / брендом"]; c2 [label="Фільтр: категорія, «Зі знижкою»"]; c3 [label="Сортування (5 варіантів)"];
+  cat -> {c1 c2 c3};
+  prod [label="Картка товару\n(також з Головної, Обраного, Кошика):\nпорівняння цін, опис,\nхарактеристики, відгуки", fillcolor="#FFF3E0", color="#E65100"];
+  cat -> prod;
+  w1 [label="Збережені товари\n(найкраща ціна)"]; wish -> w1;
+  k1 [label="Позиції та кількість"]; k2 [label="Промокод"]; k3 [label="Оформлення замовлення:\nконтакти, доставка, оплата", fillcolor="#FFF3E0", color="#E65100"];
+  cart -> {k1 k2 k3};
+  p1 [label="Мої замовлення"]; p2 [label="Купони та промокоди"]; p3 [label="Адреса доставки"]; p4 [label="Сповіщення про ціни"]; p5 [label="Вхід / реєстрація / вихід"];
+  prof -> {p1 p2 p3 p4 p5};
+}

@@ -1,0 +1,40 @@
+@startuml
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #37474F
+skinparam sequence {
+  ParticipantBackgroundColor #E8EAF6
+  ParticipantBorderColor #3949AB
+  LifeLineBorderColor #9FA8DA
+  ActorBorderColor #3949AB
+}
+autonumber
+actor "Покупець" as U
+participant "ProductScreen" as PS
+participant "ShopViewModel" as VM
+participant "ShopRepository" as R
+participant "Room (кошик)" as DB
+participant "Сервер ShopMate" as S
+
+U -> PS : відкриває товар
+PS -> VM : product(id)
+VM -> R : product(id)
+R -> DB : ProductWithOffers за id
+alt даних немає або застаріли
+  R -> S : GET /products/{id}
+  S --> R : товар і пропозиції магазинів
+  R -> DB : зберегти в кеш
+end
+R --> VM : Product (offers)
+VM --> PS : стан екрана
+PS -> PS : сортує пропозиції за ціною,\nпозначає «Найкраща ціна»
+U -> PS : «Купити» в обраному магазині
+PS -> VM : addToCart(productId, offerId)
+VM -> R : addToCart(...)
+R -> DB : INSERT / UPDATE cart_items
+R --> VM : оновлений StateFlow кошика
+VM --> PS : CartSummary (кількість, сума)
+PS --> U : Snackbar «Додано в кошик»,\nлічильник на вкладці «Кошик»
+@enduml

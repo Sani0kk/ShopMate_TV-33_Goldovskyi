@@ -1,0 +1,49 @@
+@startuml
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #37474F
+left to right direction
+skinparam usecase {
+  BackgroundColor #E8EAF6
+  BorderColor #3949AB
+}
+skinparam actor {
+  BorderColor #3949AB
+}
+actor "Гість" as G
+actor "Покупець" as U
+actor "Сервер ShopMate" as S
+actor "API онлайн-магазинів" as A
+G <|-- U
+rectangle "Додаток ShopMate" {
+  usecase "Переглядати каталог\nі категорії" as UC1
+  usecase "Шукати товари\nта фільтрувати" as UC2
+  usecase "Порівнювати ціни\nв магазинах" as UC3
+  usecase "Читати відгуки" as UC4
+  usecase "Додавати в обране" as UC5
+  usecase "Керувати кошиком" as UC6
+  usecase "Застосовувати купон" as UC7
+  usecase "Оформлювати\nзамовлення" as UC8
+  usecase "Переглядати історію\nпокупок" as UC9
+  usecase "Реєстрація і вхід" as UC10
+  usecase "Писати відгук" as UC11
+}
+G --> UC1
+G --> UC2
+G --> UC3
+G --> UC4
+G --> UC10
+U --> UC5
+U --> UC6
+U --> UC8
+U --> UC9
+U --> UC11
+UC6 <.. UC7 : <<extend>>
+UC8 ..> UC6 : <<include>>
+UC3 --> A
+UC8 --> S
+UC9 --> S
+UC10 --> S
+@enduml
