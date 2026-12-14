@@ -209,7 +209,7 @@ fun CouponsScreen(viewModel: ShopViewModel, onBack: () -> Unit, onUse: () -> Uni
     }
 }
 
-/** Вхід і реєстрація. Перевірка поки локальна, у розділі 9 запит піде на сервер. */
+/** Вхід і реєстрація через сервер: пароль перевіряє сервер, у додатку зберігається лише токен сесії. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(viewModel: ShopViewModel, onBack: () -> Unit) {
@@ -217,6 +217,8 @@ fun LoginScreen(viewModel: ShopViewModel, onBack: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     val emailOk = android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()
     val valid = emailOk && password.length >= 6 && (mode == 0 || name.isNotBlank())
 
@@ -239,8 +241,18 @@ fun LoginScreen(viewModel: ShopViewModel, onBack: () -> Unit) {
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             )
-            Button(onClick = { viewModel.signIn(email, name); onBack() }, enabled = valid, modifier = Modifier.fillMaxWidth()) {
-                Text(if (mode == 0) "Увійти" else "Створити акаунт")
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Button(
+                onClick = {
+                    sending = true
+                    error = null
+                    val done: (Result<*>) -> Unit = { r -> sending = false; r.onSuccess { onBack() }.onFailure { error = it.message } }
+                    if (mode == 0) viewModel.signIn(email, password, done) else viewModel.register(name, email, password, done)
+                },
+                enabled = valid && !sending,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (sending) "Зачекайте…" else if (mode == 0) "Увійти" else "Створити акаунт")
             }
         }
     }

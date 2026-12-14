@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,8 +60,11 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProductScreen(viewModel: ShopViewModel, productId: Long, onBack: () -> Unit, onCart: () -> Unit) {
-    val product = remember(productId) { viewModel.product(productId) } ?: return
-    val reviews = remember(productId) { viewModel.reviews(productId) }
+    // Картка спершу показує кешований товар, а потім оновлюється з сервера разом з відгуками
+    LaunchedEffect(productId) { viewModel.refreshProduct(productId) }
+    val products by viewModel.products.collectAsStateWithLifecycle()
+    val product = products.firstOrNull { it.id == productId } ?: return
+    val reviews by remember(productId) { viewModel.reviews(productId) }.collectAsStateWithLifecycle(emptyList())
     val wishlist by viewModel.wishlist.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -96,7 +100,7 @@ fun ProductScreen(viewModel: ShopViewModel, productId: Long, onBack: () -> Unit,
         ) {
             item {
                 Box {
-                    ProductImage(product, Modifier.fillMaxWidth().height(200.dp), iconSize = 88.dp)
+                    ProductImage(product, Modifier.fillMaxWidth().height(240.dp), iconSize = 88.dp)
                     if (product.maxDiscount > 0) DiscountBadge(product.maxDiscount, Modifier.padding(10.dp))
                 }
             }

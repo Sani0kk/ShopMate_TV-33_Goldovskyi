@@ -1,7 +1,11 @@
 package com.goldovskyi.shopmate.ui
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.goldovskyi.shopmate.ShopApplication
 import com.goldovskyi.shopmate.data.model.CartItem
 import com.goldovskyi.shopmate.data.model.Category
 import com.goldovskyi.shopmate.data.model.Coupon
@@ -9,8 +13,11 @@ import com.goldovskyi.shopmate.data.model.DeliveryMethod
 import com.goldovskyi.shopmate.data.model.Order
 import com.goldovskyi.shopmate.data.model.PaymentMethod
 import com.goldovskyi.shopmate.data.model.Product
+import com.goldovskyi.shopmate.data.model.Review
+import com.goldovskyi.shopmate.data.model.User
 import com.goldovskyi.shopmate.data.repository.InMemoryShopRepository
 import com.goldovskyi.shopmate.data.repository.ShopRepository
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +26,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 enum class SortOrder(val title: String) {
     POPULAR("Популярні"),
@@ -69,6 +77,25 @@ class ShopViewModel(
     val orders = repository.orders
     val user = repository.user
     val coupons: List<Coupon> get() = repository.coupons
+    /** Стан синхронізації з сервером (індикатор оновлення, помилка). */
+    val sync = repository.sync
+
+    init {
+        refresh()
+    }
+
+    /** Оновити каталог з сервера (при старті і коли користувач тягне список вниз). */
+    fun refresh() {
+        viewModelScope.launch { repository.refresh() }
+    }
+
+    fun refreshProduct(id: Long) {
+        viewModelScope.launch { repository.refreshProduct(id) }
+    }
+
+    fun findByBarcode(code: String, onResult: (Result<Long>) -> Unit) {
+        viewModelScope.launch { onResult(repository.findByBarcode(code)) }
+    }
 
     /** Каталог після пошуку, фільтрації та сортування. */
     val catalog: StateFlow<List<Product>> = combine(repository.products, _filter) { list, f ->
@@ -101,7 +128,7 @@ class ShopViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun product(id: Long) = repository.product(id)
-    fun reviews(productId: Long) = repository.reviews(productId)
+    fun reviews(productId: Long): Flow<List<Review>> = repository.reviews(productId)
 
     fun setQuery(q: String) = _filter.update { it.copy(query = q) }
     fun setCategory(c: Category?) = _filter.update { it.copy(category = c) }
@@ -135,12 +162,29 @@ class ShopViewModel(
         _couponMessage.value = null
     }
 
-    fun placeOrder(delivery: DeliveryMethod, payment: PaymentMethod, address: String): Order {
-        val order = repository.placeOrder(delivery, payment, address, _coupon.value)
-        removeCoupon()
-        return order
+    /** Оформлення відбувається на сервері, тому результат приходить асинхронно. */
+    fun placeOrder(delivery: DeliveryMethod, payment: PaymentMethod, address: String, onResult: (Result<Order>) -> Unit) {
+        viewModelScope.launch {
+            val result = repository.placeOrder(delivery, payment, address, _coupon.value)
+            if (result.isSuccess) removeCoupon()
+            onResult(result)
+        }
     }
 
-    fun signIn(email: String, name: String) = repository.signIn(email, name)
+    fun signIn(email: String, password: String, onResult: (Result<User>) -> Unit) {
+        viewModelScope.launch { onResult(repository.signIn(email, password)) }
+    }
+
+    fun register(name: String, email: String, password: String, onResult: (Result<User>) -> Unit) {
+        viewModelScope.launch { onResult(repository.register(name, email, password)) }
+    }
+
     fun signOut() = repository.signOut()
+
+    companion object {
+        /** Фабрика: бере репозиторій з ShopApplication. */
+        val Factory = viewModelFactory {
+            initializer { ShopViewModel((this[APPLICATION_KEY] as ShopApplication).repository) }
+        }
+    }
 }

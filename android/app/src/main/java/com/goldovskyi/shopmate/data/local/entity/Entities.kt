@@ -30,6 +30,7 @@ data class ProductEntity(
     /** Характеристики у форматі JSON-об'єкта, див. Converters. */
     val specs: Map<String, String>,
     @ColumnInfo(name = "image_url") val imageUrl: String?,
+    val barcode: String? = null,
     @ColumnInfo(name = "updated_at") val updatedAt: Long = System.currentTimeMillis(),
 )
 

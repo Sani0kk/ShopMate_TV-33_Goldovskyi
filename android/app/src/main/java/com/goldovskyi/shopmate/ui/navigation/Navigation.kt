@@ -151,6 +151,7 @@ fun ShopApp(viewModel: ShopViewModel, navController: NavHostController = remembe
                     onDone = {
                         navController.navigate(Routes.ORDERS) { popUpTo(Routes.CART) { inclusive = false } }
                     },
+                    onLogin = { navController.navigate(Routes.LOGIN) },
                 )
             }
             composable(Routes.WISHLIST) {

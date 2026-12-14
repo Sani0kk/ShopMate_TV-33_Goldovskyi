@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material3.DropdownMenu
@@ -32,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.goldovskyi.shopmate.data.model.Category
@@ -46,6 +50,8 @@ import com.goldovskyi.shopmate.ui.ShopViewModel
 import com.goldovskyi.shopmate.ui.SortOrder
 import com.goldovskyi.shopmate.ui.components.EmptyState
 import com.goldovskyi.shopmate.ui.components.ProductCard
+import com.goldovskyi.shopmate.ui.components.SyncErrorBanner
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.goldovskyi.shopmate.ui.components.icon
 
 /** Каталог: пошук, фільтр за категорією і знижками, сортування, сітка товарів. */
@@ -55,10 +61,31 @@ fun CatalogScreen(viewModel: ShopViewModel, onProduct: (Long) -> Unit) {
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val products by viewModel.catalog.collectAsStateWithLifecycle()
     val wishlist by viewModel.wishlist.collectAsStateWithLifecycle()
+    val sync by viewModel.sync.collectAsStateWithLifecycle()
     var sortMenu by remember { mutableStateOf(false) }
+    var scanMessage by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+
+    /** Сканер штрих-кодів Google (ML Kit): інтерфейс камери надають сервіси Google Play, дозвіл на камеру не потрібен. */
+    fun scan() {
+        GmsBarcodeScanning.getClient(context).startScan()
+            .addOnSuccessListener { barcode ->
+                val code = barcode.rawValue ?: return@addOnSuccessListener
+                viewModel.findByBarcode(code) { result ->
+                    result.onSuccess { id -> scanMessage = null; onProduct(id) }
+                        .onFailure { scanMessage = "Штрих-код $code: ${it.message}" }
+                }
+            }
+            .addOnFailureListener { scanMessage = "Сканер недоступний: ${it.message}" }
+    }
 
     Column {
-        TopAppBar(title = { Text("Каталог") })
+        TopAppBar(
+            title = { Text("Каталог") },
+            actions = {
+                IconButton(onClick = ::scan) { Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Сканувати штрих-код") }
+            },
+        )
         OutlinedTextField(
             value = filter.query,
             onValueChange = viewModel::setQuery,
@@ -109,22 +136,26 @@ fun CatalogScreen(viewModel: ShopViewModel, onProduct: (Long) -> Unit) {
                 }
             }
         }
-        if (products.isEmpty()) {
-            EmptyState(Icons.Outlined.SearchOff, "Нічого не знайдено", "Змініть запит або фільтри")
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(products, key = { it.id }) { p ->
-                    ProductCard(
-                        p, isFavorite = p.id in wishlist,
-                        onClick = { onProduct(p.id) },
-                        onFavorite = { viewModel.toggleWishlist(p.id) },
-                        onAddToCart = { viewModel.addBestToCart(p) },
-                    )
+        scanMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
+        sync.error?.let { SyncErrorBanner(it, viewModel::refresh, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        PullToRefreshBox(isRefreshing = sync.refreshing, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
+            if (products.isEmpty()) {
+                EmptyState(Icons.Outlined.SearchOff, "Нічого не знайдено", "Змініть запит або фільтри")
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(products, key = { it.id }) { p ->
+                        ProductCard(
+                            p, isFavorite = p.id in wishlist,
+                            onClick = { onProduct(p.id) },
+                            onFavorite = { viewModel.toggleWishlist(p.id) },
+                            onAddToCart = { viewModel.addBestToCart(p) },
+                        )
+                    }
                 }
             }
         }

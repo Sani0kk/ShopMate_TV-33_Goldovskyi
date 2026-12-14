@@ -12,7 +12,7 @@ enum class Category(val title: String) {
     FASHION("Одяг і взуття"),
     BEAUTY("Краса"),
     SPORTS("Спорт"),
-    KIDS("Дитячі товари"),
+    GROCERIES("Продукти"),
 }
 
 /** Онлайн-магазин, з якого береться пропозиція. */
@@ -49,6 +49,7 @@ data class Product(
     val offers: List<StoreOffer>,
     val specs: Map<String, String> = emptyMap(),
     val imageUrl: String? = null,
+    val barcode: String? = null,
 ) {
     /** Найдешевша пропозиція серед тих, що є в наявності. */
     val bestOffer: StoreOffer?

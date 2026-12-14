@@ -37,9 +37,10 @@ fun ProductWithOffers.toDomain() = Product(
     offers = offers.map { it.toDomain() },
     specs = product.specs,
     imageUrl = product.imageUrl,
+    barcode = product.barcode,
 )
 
-fun Product.toEntity() = ProductEntity(id, title, brand, category, description, rating, reviewsCount, specs, imageUrl)
+fun Product.toEntity() = ProductEntity(id, title, brand, category, description, rating, reviewsCount, specs, imageUrl, barcode)
 
 fun ReviewEntity.toDomain() = Review(id, productId, author, rating, text, date)
 fun Review.toEntity() = ReviewEntity(id, productId, author, rating, text, date)

@@ -1,0 +1,46 @@
+@startuml
+scale 1.6
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #37474F
+skinparam sequence {
+  ParticipantBackgroundColor #E8EAF6
+  ParticipantBorderColor #3949AB
+  LifeLineBorderColor #9FA8DA
+  ActorBorderColor #3949AB
+}
+autonumber
+participant "Application.module()" as A
+participant "CatalogService" as C
+participant "NbuClient" as N
+participant "DummyJsonClient" as D
+database "PostgreSQL\nshopmate" as P
+participant "API НБУ\nbank.gov.ua" as NBU
+participant "DummyJSON\ndummyjson.com" as DJ
+
+A -> C : seedReferenceData()
+C -> P : UPSERT stores (4), coupons (3)
+alt таблиця products порожня
+  A -> C : importCatalog()
+  C -> N : usdRate()
+  N -> NBU : GET /exchange?valcode=USD&json
+  NBU --> N : [{cc: USD, rate, exchangedate}]
+  C -> P : settings: usd_rate, usd_rate_date
+  C -> D : allProducts()
+  D -> DJ : GET /products?limit=0
+  DJ --> D : 194 товари (ціна в USD, відгуки, штрих-код, фото)
+  C -> C : mapCategory(): пропуск транспорту → 184 товари
+  loop кожен товар
+    C -> P : INSERT products, reviews
+    C -> C : generateOffers(): ціна × курс × (0,94…1,06), знижка, наявність
+    C -> P : INSERT offers (до 4 магазинів)
+  end
+end
+loop кожні 6 годин
+  A -> C : refreshPrices()
+  C -> N : usdRate()
+  C -> P : перерахунок offers за новим курсом
+end
+@enduml

@@ -23,7 +23,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddShoppingCart
 import androidx.compose.material.icons.outlined.Checkroom
-import androidx.compose.material.icons.outlined.ChildCare
+import androidx.compose.material.icons.outlined.LocalGroceryStore
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FitnessCenter
@@ -45,6 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -53,8 +56,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.goldovskyi.shopmate.data.model.Category
 import com.goldovskyi.shopmate.data.model.Product
+import com.goldovskyi.shopmate.ui.theme.BgNeutral
 import com.goldovskyi.shopmate.ui.theme.Border
 import com.goldovskyi.shopmate.ui.theme.Green
+import com.goldovskyi.shopmate.ui.theme.RedSubtle
 import com.goldovskyi.shopmate.ui.theme.Star
 import com.goldovskyi.shopmate.ui.theme.TextSubtle
 import java.text.DecimalFormat
@@ -102,7 +107,7 @@ fun Category.icon(): ImageVector = when (this) {
     Category.FASHION -> Icons.Outlined.Checkroom
     Category.BEAUTY -> Icons.Outlined.Spa
     Category.SPORTS -> Icons.Outlined.FitnessCenter
-    Category.KIDS -> Icons.Outlined.ChildCare
+    Category.GROCERIES -> Icons.Outlined.LocalGroceryStore
 }
 
 /** Пара кольорів категорії: світлий фон і насичений колір іконки (акцентна палітра Atlassian). */
@@ -112,20 +117,33 @@ fun Category.colors(): Pair<Color, Color> = when (this) {
     Category.FASHION -> Color(0xFFF3F0FF) to Color(0xFF5E4DB2)
     Category.BEAUTY -> Color(0xFFFFECF8) to Color(0xFF943D73)
     Category.SPORTS -> Color(0xFFDCFFF1) to Color(0xFF216E4E)
-    Category.KIDS -> Color(0xFFFFF3EB) to Color(0xFFA54800)
+    Category.GROCERIES -> Color(0xFFFFF3EB) to Color(0xFFA54800)
 }
 
 /* ---------- Елементи товару ---------- */
 
-/** Зображення товару. Поки фото немає (з'являться з API у розділі 7), показується плашка категорії. */
+/**
+ * Зображення товару. Фото завантажує бібліотека Coil з CDN DummyJSON (розділ 7) і кешує на диску.
+ * Поки фото вантажиться або якщо його немає, показується плашка категорії.
+ */
 @Composable
 fun ProductImage(product: Product, modifier: Modifier = Modifier, iconSize: Dp = 40.dp) {
     val (bg, fg) = product.category.colors()
     Box(
-        modifier = modifier.clip(MaterialTheme.shapes.small).background(bg),
+        modifier = modifier.clip(MaterialTheme.shapes.small).background(if (product.imageUrl != null) BgNeutral else bg),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(product.category.icon(), contentDescription = null, tint = fg, modifier = Modifier.size(iconSize))
+        if (product.imageUrl != null) {
+            AsyncImage(
+                model = product.imageUrl,
+                contentDescription = product.title,
+                contentScale = ContentScale.Fit,
+                placeholder = ColorPainter(bg),
+                modifier = Modifier.fillMaxSize().padding(6.dp),
+            )
+        } else {
+            Icon(product.category.icon(), contentDescription = null, tint = fg, modifier = Modifier.size(iconSize))
+        }
     }
 }
 
@@ -313,5 +331,18 @@ fun MenuRow(icon: ImageVector, title: String, subtitle: String? = null, onClick:
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSubtle)
         }
         trailing?.invoke()
+    }
+}
+
+/** Повідомлення про помилку синхронізації в стилі Atlassian: червона смуга зліва і кнопка повтору. */
+@Composable
+fun SyncErrorBanner(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(RedSubtle),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(4.dp).height(56.dp).background(MaterialTheme.colorScheme.error))
+        Text(message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp))
+        TextButton(onClick = onRetry, shape = MaterialTheme.shapes.small) { Text("Повторити") }
     }
 }

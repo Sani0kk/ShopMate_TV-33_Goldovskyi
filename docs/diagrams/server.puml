@@ -1,0 +1,84 @@
+@startuml
+scale 1.6
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #37474F
+skinparam component {
+  BackgroundColor #E8EAF6
+  BorderColor #3949AB
+}
+skinparam database {
+  BackgroundColor #FFF3E0
+  BorderColor #E65100
+}
+skinparam cloud {
+  BackgroundColor #F1F8E9
+  BorderColor #33691E
+}
+skinparam package {
+  BorderColor #9FA8DA
+}
+node "Смартфон Android" {
+  [Додаток ShopMate\n(Retrofit + OkHttp)] as APP
+}
+node "Сервер ShopMate (Ktor 3, Netty, порт 8080)" {
+  package "Плагіни Ktor" {
+    [ContentNegotiation\n(JSON)] as CN
+    [Authentication\n(Bearer)] as AU
+    [StatusPages\n(помилки)] as SP
+    [CallLogging] as CL
+  }
+  package "Маршрути (routes)" {
+    [serviceRoutes\n/api/status] as R1
+    [catalogRoutes\n/api/products, /api/coupons] as R2
+    [authRoutes\n/api/auth/*] as R3
+    [orderRoutes\n/api/orders] as R4
+  }
+  package "Сервіси (бізнес-логіка)" {
+    [AuthService] as AS
+    [OrderService] as OS
+    [CatalogService] as CS
+  }
+  package "Репозиторії (доступ до даних)" {
+    [ProductRepository] as PR
+    [CouponRepository] as CR
+    [OrderRepository] as ORR
+    [StatusRepository] as SR
+  }
+  package "Зовнішні клієнти (Ktor Client)" {
+    [DummyJsonClient] as DC
+    [NbuClient] as NC
+  }
+  [DatabaseFactory\nExposed + HikariCP] as DF
+}
+database "PostgreSQL 17\nБД shopmate" as PG
+cloud "DummyJSON API" as DJ
+cloud "API НБУ" as NBU
+
+APP --> CN : HTTP, JSON
+CN --> R1
+CN --> R2
+CN --> R3
+CN --> R4
+AU ..> R4 : перевірка токена
+R1 --> SR
+R2 --> PR
+R2 --> CR
+R3 --> AS
+R4 --> OS
+OS --> ORR
+OS --> CR
+CS --> DC
+CS --> NC
+PR --> DF
+CR --> DF
+ORR --> DF
+SR --> DF
+AS --> DF
+CS --> DF
+DF --> PG : JDBC
+DC --> DJ : HTTPS
+NC --> NBU : HTTPS
+@enduml

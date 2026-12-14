@@ -13,22 +13,29 @@ ShopMate допомагає знаходити товари в кількох о
 |---|---|
 | `android/` | Android-додаток (Kotlin, Jetpack Compose, MVVM, Room) |
 | `docs/diagrams/` | Діаграми (PlantUML / Graphviz) і їх зображення |
-| `server/` | Серверна частина на Ktor + PostgreSQL (розділи 8–10, з'явиться пізніше) |
+| `server/` | Сервер на Ktor + PostgreSQL: REST API, імпорт каталогу з DummyJSON, курс НБУ |
 
-## Як запустити додаток
+## Як запустити
 
-1. Відкрити теку `android` в Android Studio (File → Open).
-2. Дочекатися синхронізації Gradle.
-3. Вибрати емулятор і натиснути Run ▶.
+1. **Сервер.** Потрібен PostgreSQL на `localhost:5432` (користувач `postgres`). Пароль і адресу бази можна змінити
+   змінними середовища `DB_PASSWORD`, `DB_URL`. Запуск: `cd server && gradlew run` (Windows: `gradlew.bat run`).
+   База `shopmate` і таблиці створюються автоматично, при першому запуску сервер імпортує каталог з DummyJSON.
+   Перевірка: http://localhost:8080/api/status
+2. **Додаток.** Відкрити теку `android` в Android Studio, дочекатися синхронізації Gradle, вибрати емулятор і натиснути Run ▶.
+   Емулятор звертається до сервера за адресою `http://10.0.2.2:8080`.
 
 Вимоги: Android Studio з Android SDK 36, JDK 17+ (входить до Android Studio), Android 8.0+ (API 26) на пристрої.
 
 ## Стан робіт
 
 - [x] Розділи 1–4: діаграми, структура меню, інтерфейс, моделі даних (CW_1-4)
-- [ ] Розділи 5–8: отримання даних, база даних, сторонні сервіси, архітектура сервера (CW_5-8)
+- [x] Розділи 5–8: отримання даних, база даних, сторонні сервіси, архітектура сервера (CW_5-8)
 - [ ] Розділи 9–10: обробка запитів на сервері, тестування (CW_Ok)
 
 ## Технології
 
-Kotlin 2.2 · Jetpack Compose (Material 3) · Navigation Compose · ViewModel + StateFlow · Room · Robolectric/Roborazzi (тести верстки)
+Додаток: Kotlin 2.2 · Jetpack Compose (Material 3) · Navigation Compose · ViewModel + StateFlow · Room · Retrofit · Coil · Google Code Scanner
+
+Сервер: Ktor 3 · Exposed · PostgreSQL · HikariCP
+
+Сторонні сервіси: DummyJSON (каталог, фото, відгуки), API НБУ (курс долара)

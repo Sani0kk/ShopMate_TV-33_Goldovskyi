@@ -1,0 +1,121 @@
+@startuml
+scale 1.6
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #37474F
+skinparam class {
+  BackgroundColor #FFFDF7
+  BorderColor #E65100
+  HeaderBackgroundColor #FFE0B2
+}
+hide circle
+hide methods
+entity stores {
+  * id : BIGINT <<PK>>
+  --
+  name : VARCHAR(100)
+  rating : DOUBLE
+}
+entity products {
+  * id : BIGINT <<PK>>
+  --
+  title : VARCHAR(200)
+  brand : VARCHAR(100)
+  category : VARCHAR(30)
+  source_category : VARCHAR(50)
+  description : TEXT
+  rating : DOUBLE
+  image_url : VARCHAR(500)
+  barcode : VARCHAR(32) <<index>>
+  specs : TEXT (JSON)
+  price_usd : DOUBLE
+  discount_percent : DOUBLE
+  stock : INT
+  updated_at : BIGINT
+}
+entity offers {
+  * id : BIGINT <<PK>>
+  --
+  product_id : BIGINT <<FK>>
+  store_id : BIGINT <<FK>>
+  price : DOUBLE
+  old_price : DOUBLE
+  in_stock : BOOLEAN
+  delivery_days : INT
+}
+entity reviews {
+  * id : BIGSERIAL <<PK>>
+  --
+  product_id : BIGINT <<FK>>
+  user_id : BIGINT <<FK>>
+  author : VARCHAR(100)
+  rating : INT
+  text : TEXT
+  date : VARCHAR(10)
+}
+entity users {
+  * id : BIGSERIAL <<PK>>
+  --
+  name : VARCHAR(100)
+  email : VARCHAR(150) <<unique>>
+  password_hash : VARCHAR(128)
+  salt : VARCHAR(64)
+  phone : VARCHAR(30)
+  address : VARCHAR(200)
+  created_at : BIGINT
+}
+entity sessions {
+  * token : VARCHAR(64) <<PK>>
+  --
+  user_id : BIGINT <<FK>>
+  created_at : BIGINT
+}
+entity coupons {
+  * code : VARCHAR(30) <<PK>>
+  --
+  title : VARCHAR(150)
+  discount_percent : INT
+  discount_amount : DOUBLE
+  min_order : DOUBLE
+  valid_until : VARCHAR(10)
+}
+entity orders {
+  * id : BIGSERIAL <<PK>>
+  --
+  user_id : BIGINT <<FK>>
+  date : VARCHAR(10)
+  subtotal : DOUBLE
+  discount : DOUBLE
+  delivery_price : DOUBLE
+  status : VARCHAR(20)
+  delivery : VARCHAR(30)
+  payment : VARCHAR(30)
+  address : VARCHAR(200)
+  coupon_code : VARCHAR(30)
+}
+entity order_items {
+  * id : BIGSERIAL <<PK>>
+  --
+  order_id : BIGINT <<FK>>
+  offer_id : BIGINT
+  product_id : BIGINT
+  product_title : VARCHAR(200)
+  store_name : VARCHAR(100)
+  price : DOUBLE
+  quantity : INT
+}
+entity settings {
+  * key : VARCHAR(50) <<PK>>
+  --
+  value : VARCHAR(200)
+}
+products ||--o{ offers
+stores ||--o{ offers
+products ||--o{ reviews
+users |o--o{ reviews
+users ||--o{ sessions
+users ||--o{ orders
+orders ||--|{ order_items
+@enduml

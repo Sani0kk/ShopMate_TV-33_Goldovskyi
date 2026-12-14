@@ -46,7 +46,7 @@ import com.goldovskyi.shopmate.ui.components.uah
 /** Оформлення замовлення: контакти, доставка, оплата, підсумок. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CheckoutScreen(viewModel: ShopViewModel, onBack: () -> Unit, onDone: () -> Unit) {
+fun CheckoutScreen(viewModel: ShopViewModel, onBack: () -> Unit, onDone: () -> Unit, onLogin: () -> Unit) {
     val cart by viewModel.cart.collectAsStateWithLifecycle()
     val user by viewModel.user.collectAsStateWithLifecycle()
     var name by remember { mutableStateOf(user?.name.orEmpty()) }
@@ -55,6 +55,8 @@ fun CheckoutScreen(viewModel: ShopViewModel, onBack: () -> Unit, onDone: () -> U
     var delivery by remember { mutableStateOf(DeliveryMethod.NOVA_POSHTA) }
     var payment by remember { mutableStateOf(PaymentMethod.CARD) }
     var placed by remember { mutableStateOf<Order?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     val valid = name.isNotBlank() && phone.length >= 10 && (delivery == DeliveryMethod.PICKUP || address.isNotBlank())
 
     Scaffold(
@@ -70,6 +72,16 @@ fun CheckoutScreen(viewModel: ShopViewModel, onBack: () -> Unit, onDone: () -> U
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (user == null) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Замовлення оформлюється в акаунті, щоб воно збереглося в історії", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            TextButton(onClick = onLogin) { Text("Увійти") }
+                        }
+                    }
+                }
+            }
             item { Text("Контактні дані", style = MaterialTheme.typography.titleMedium) }
             item { OutlinedTextField(name, { name = it }, label = { Text("Ім'я та прізвище") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
             item { OutlinedTextField(phone, { phone = it }, label = { Text("Телефон") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
@@ -108,12 +120,20 @@ fun CheckoutScreen(viewModel: ShopViewModel, onBack: () -> Unit, onDone: () -> U
                     }
                 }
             }
+            error?.let { item { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
             item {
                 Button(
-                    onClick = { placed = viewModel.placeOrder(delivery, payment, if (delivery == DeliveryMethod.PICKUP) "Самовивіз" else address) },
-                    enabled = valid && cart.items.isNotEmpty(),
+                    onClick = {
+                        sending = true
+                        error = null
+                        viewModel.placeOrder(delivery, payment, if (delivery == DeliveryMethod.PICKUP) "Самовивіз" else address) { result ->
+                            sending = false
+                            result.onSuccess { placed = it }.onFailure { error = it.message }
+                        }
+                    },
+                    enabled = valid && cart.items.isNotEmpty() && user != null && !sending,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Підтвердити замовлення") }
+                ) { Text(if (sending) "Надсилаємо замовлення…" else "Підтвердити замовлення") }
             }
         }
     }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -40,6 +42,7 @@ import com.goldovskyi.shopmate.data.model.Category
 import com.goldovskyi.shopmate.ui.ShopViewModel
 import com.goldovskyi.shopmate.ui.components.ProductCard
 import com.goldovskyi.shopmate.ui.components.SectionHeader
+import com.goldovskyi.shopmate.ui.components.SyncErrorBanner
 import com.goldovskyi.shopmate.ui.components.colors
 import com.goldovskyi.shopmate.ui.components.icon
 import com.goldovskyi.shopmate.ui.theme.Blue
@@ -60,63 +63,70 @@ fun HomeScreen(
     val deals by viewModel.deals.collectAsStateWithLifecycle()
     val products by viewModel.products.collectAsStateWithLifecycle()
     val wishlist by viewModel.wishlist.collectAsStateWithLifecycle()
+    val sync by viewModel.sync.collectAsStateWithLifecycle()
     val popular = products.sortedByDescending { it.reviewsCount }.take(6)
 
     Column {
         TopAppBar(title = { Text("ShopMate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Blue) })
         HorizontalDivider(color = Border)
-        LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                // Поле-кнопка пошуку: веде в каталог, де і відбувається пошук
-                Surface(
-                    onClick = { viewModel.setCategory(null); onSearch() },
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, Border),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                ) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Search, contentDescription = null, tint = TextSubtle, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Пошук товарів і брендів", color = TextSubtle, style = MaterialTheme.typography.bodyMedium)
+        // Потягнути список вниз — оновити каталог з сервера (розділ 5)
+        PullToRefreshBox(isRefreshing = sync.refreshing, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                sync.error?.let { error ->
+                    item { SyncErrorBanner(error, viewModel::refresh, Modifier.padding(horizontal = 16.dp)) }
+                }
+                item {
+                    // Поле-кнопка пошуку: веде в каталог, де і відбувається пошук
+                    Surface(
+                        onClick = { viewModel.setCategory(null); onSearch() },
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, Border),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Search, contentDescription = null, tint = TextSubtle, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Пошук товарів і брендів", color = TextSubtle, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
-            }
-            item { PromoBanner(onCoupons) }
-            item { SectionHeader("Категорії") }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(Category.entries) { c -> CategoryTile(c) { onCategory(c) } }
-                }
-            }
-            item { SectionHeader("Найбільші знижки", action = "Усі", onAction = { viewModel.setCategory(null); onSearch() }) }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(deals, key = { it.id }) { p ->
-                        ProductCard(
-                            p, isFavorite = p.id in wishlist,
-                            onClick = { onProduct(p.id) },
-                            onFavorite = { viewModel.toggleWishlist(p.id) },
-                            onAddToCart = { viewModel.addBestToCart(p) },
-                            modifier = Modifier.width(168.dp),
-                        )
+                item { PromoBanner(onCoupons) }
+                item { SectionHeader("Категорії") }
+                item {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(Category.entries) { c -> CategoryTile(c) { onCategory(c) } }
                     }
                 }
-            }
-            item { SectionHeader("Популярне") }
-            // Сітка у 2 колонки всередині LazyColumn: рядки по два товари
-            items(popular.chunked(2)) { pair ->
-                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { p ->
-                        ProductCard(
-                            p, isFavorite = p.id in wishlist,
-                            onClick = { onProduct(p.id) },
-                            onFavorite = { viewModel.toggleWishlist(p.id) },
-                            onAddToCart = { viewModel.addBestToCart(p) },
-                            modifier = Modifier.weight(1f),
-                        )
+                item { SectionHeader("Найбільші знижки", action = "Усі", onAction = { viewModel.setCategory(null); onSearch() }) }
+                item {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(deals, key = { it.id }) { p ->
+                            ProductCard(
+                                p, isFavorite = p.id in wishlist,
+                                onClick = { onProduct(p.id) },
+                                onFavorite = { viewModel.toggleWishlist(p.id) },
+                                onAddToCart = { viewModel.addBestToCart(p) },
+                                modifier = Modifier.width(168.dp),
+                            )
+                        }
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+                item { SectionHeader("Популярне") }
+                // Сітка у 2 колонки всередині LazyColumn: рядки по два товари
+                items(popular.chunked(2)) { pair ->
+                    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { p ->
+                            ProductCard(
+                                p, isFavorite = p.id in wishlist,
+                                onClick = { onProduct(p.id) },
+                                onFavorite = { viewModel.toggleWishlist(p.id) },
+                                onAddToCart = { viewModel.addBestToCart(p) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }

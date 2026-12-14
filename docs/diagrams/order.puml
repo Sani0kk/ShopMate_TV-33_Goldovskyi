@@ -1,0 +1,45 @@
+@startuml
+scale 1.6
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #37474F
+skinparam sequence {
+  ParticipantBackgroundColor #E8EAF6
+  ParticipantBorderColor #3949AB
+  LifeLineBorderColor #9FA8DA
+  ActorBorderColor #3949AB
+}
+autonumber
+actor "Покупець" as U
+participant "CheckoutScreen" as UI
+participant "ShopViewModel" as VM
+participant "OfflineFirst\nShopRepository" as R
+database "Room" as DB
+participant "Ktor\n/api/orders" as RT
+participant "OrderService" as OS
+participant "OrderRepository" as OR
+database "PostgreSQL" as P
+
+U -> UI : «Підтвердити»
+UI -> VM : placeOrder(...)
+VM -> R : placeOrder(...)
+R -> RT : POST /api/orders\nBearer <токен>\n{items, couponCode}
+RT -> P : токен → користувач
+alt токен невірний
+  RT --> R : 401 Unauthorized
+end
+RT -> OS : place(userId, request)
+OS -> OS : валідація запиту
+OS -> OR : priceItems(offerIds)
+OR -> P : SELECT offers + products
+OS -> OS : наявність, сума,\nзнижка за купоном
+OS -> OR : create(...)
+OR -> P : INSERT orders,\norder_items
+OS --> RT : OrderDto
+RT --> R : 201 Created
+R -> DB : orders; кошик = ∅
+R --> VM : Result.success(Order)
+VM --> UI : діалог «Замовлення\n№ N оформлено»
+@enduml

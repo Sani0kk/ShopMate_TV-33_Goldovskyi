@@ -1,0 +1,48 @@
+@startuml
+scale 1.6
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #37474F
+skinparam sequence {
+  ParticipantBackgroundColor #E8EAF6
+  ParticipantBorderColor #3949AB
+  LifeLineBorderColor #9FA8DA
+  ActorBorderColor #3949AB
+}
+autonumber
+actor "Покупець" as U
+participant "HomeScreen" as UI
+participant "ShopViewModel" as VM
+participant "OfflineFirst\nShopRepository" as R
+participant "ShopApi\n(Retrofit)" as API
+participant "Сервер ShopMate" as S
+database "Room\n(shopmate.db)" as DB
+
+== Відображення: екран завжди читає локальну базу ==
+UI -> VM : collect(catalog)
+VM -> R : products: StateFlow
+R -> DB : observeProducts(): Flow
+DB --> UI : кешований каталог (одразу, навіть без мережі)
+
+== Оновлення: при старті або потягуванні вниз ==
+U -> UI : тягне список вниз
+UI -> VM : refresh()
+VM -> R : refresh()
+R -> R : sync = refreshing
+R -> API : GET /api/products
+API -> S : HTTP + Authorization: Bearer
+alt сервер доступний
+  S --> API : 200 OK, JSON (товари + пропозиції)
+  API --> R : List<ProductDto>
+  R -> DB : replaceCatalog() — одна транзакція
+  R -> API : GET /api/coupons, GET /api/orders
+  R -> DB : couponDao.replaceAll(), orderDao.replaceAll()
+  DB --> UI : Flow видає новий список, екран перемальовується
+else немає з'єднання
+  API --> R : IOException
+  R -> R : sync.error = «Немає з'єднання з сервером»
+  R --> UI : банер помилки, кешовані дані лишаються
+end
+@enduml

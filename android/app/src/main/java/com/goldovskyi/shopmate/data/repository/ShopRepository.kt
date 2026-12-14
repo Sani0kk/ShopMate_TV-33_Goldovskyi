@@ -11,12 +11,21 @@ import com.goldovskyi.shopmate.data.model.Product
 import com.goldovskyi.shopmate.data.model.Review
 import com.goldovskyi.shopmate.data.model.User
 import com.goldovskyi.shopmate.data.sample.SampleData
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+
+/** Стан синхронізації з сервером: для індикатора оновлення і повідомлення про помилку. */
+data class SyncState(
+    val refreshing: Boolean = false,
+    val error: String? = null,
+    val lastSync: Long? = null,
+)
 
 /**
  * Єдина точка доступу до даних для ViewModel.
@@ -29,21 +38,27 @@ interface ShopRepository {
     val orders: StateFlow<List<Order>>
     val user: StateFlow<User?>
     val coupons: List<Coupon>
+    val sync: StateFlow<SyncState>
 
     fun product(id: Long): Product?
-    fun reviews(productId: Long): List<Review>
+    fun reviews(productId: Long): Flow<List<Review>>
+
+    suspend fun refresh()
+    suspend fun refreshProduct(id: Long)
+    suspend fun findByBarcode(code: String): Result<Long>
 
     fun addToCart(productId: Long, offerId: Long)
     fun changeQuantity(offerId: Long, quantity: Int)
     fun removeFromCart(offerId: Long)
     fun toggleWishlist(productId: Long)
     fun findCoupon(code: String): Coupon?
-    fun placeOrder(delivery: DeliveryMethod, payment: PaymentMethod, address: String, coupon: Coupon?): Order
-    fun signIn(email: String, name: String)
+    suspend fun placeOrder(delivery: DeliveryMethod, payment: PaymentMethod, address: String, coupon: Coupon?): Result<Order>
+    suspend fun signIn(email: String, password: String): Result<User>
+    suspend fun register(name: String, email: String, password: String): Result<User>
     fun signOut()
 }
 
-/** Реалізація в пам'яті на тестових даних. У розділах 5–6 її замінить реалізація з Room і сервером. */
+/** Реалізація в пам'яті на тестових даних: для тестів верстки і роботи без сервера. */
 class InMemoryShopRepository : ShopRepository {
     private val _products = MutableStateFlow(SampleData.products)
     private val _cart = MutableStateFlow<List<CartItem>>(emptyList())
@@ -57,9 +72,16 @@ class InMemoryShopRepository : ShopRepository {
     override val orders = _orders.asStateFlow()
     override val user = _user.asStateFlow()
     override val coupons = SampleData.coupons
+    override val sync: StateFlow<SyncState> = MutableStateFlow(SyncState())
 
     override fun product(id: Long) = _products.value.firstOrNull { it.id == id }
-    override fun reviews(productId: Long) = SampleData.reviews.filter { it.productId == productId }
+    override fun reviews(productId: Long): Flow<List<Review>> = flowOf(SampleData.reviews.filter { it.productId == productId })
+
+    override suspend fun refresh() = Unit
+    override suspend fun refreshProduct(id: Long) = Unit
+    override suspend fun findByBarcode(code: String): Result<Long> =
+        _products.value.firstOrNull { it.barcode == code }?.let { Result.success(it.id) }
+            ?: Result.failure(IllegalStateException("Товар зі штрих-кодом $code не знайдено"))
 
     override fun addToCart(productId: Long, offerId: Long) {
         val product = product(productId) ?: return
@@ -86,7 +108,7 @@ class InMemoryShopRepository : ShopRepository {
 
     override fun findCoupon(code: String) = coupons.firstOrNull { it.code.equals(code.trim(), ignoreCase = true) }
 
-    override fun placeOrder(delivery: DeliveryMethod, payment: PaymentMethod, address: String, coupon: Coupon?): Order {
+    override suspend fun placeOrder(delivery: DeliveryMethod, payment: PaymentMethod, address: String, coupon: Coupon?): Result<Order> {
         val items = _cart.value
         val subtotal = items.sumOf { it.total }
         val order = Order(
@@ -97,18 +119,23 @@ class InMemoryShopRepository : ShopRepository {
             discount = coupon?.discountFor(subtotal) ?: 0.0,
             deliveryPrice = delivery.price,
             status = if (payment == PaymentMethod.CASH_ON_DELIVERY) OrderStatus.NEW else OrderStatus.PAID,
-            delivery = delivery,
-            payment = payment,
-            address = address,
-            couponCode = coupon?.code,
+            delivery = delivery, payment = payment, address = address, couponCode = coupon?.code,
         )
         _orders.update { listOf(order) + it }
         _cart.value = emptyList()
-        return order
+        return Result.success(order)
     }
 
-    override fun signIn(email: String, name: String) {
-        _user.value = SampleData.user.copy(email = email, name = name.ifBlank { SampleData.user.name })
+    override suspend fun signIn(email: String, password: String): Result<User> {
+        val u = SampleData.user.copy(email = email)
+        _user.value = u
+        return Result.success(u)
+    }
+
+    override suspend fun register(name: String, email: String, password: String): Result<User> {
+        val u = SampleData.user.copy(email = email, name = name)
+        _user.value = u
+        return Result.success(u)
     }
 
     override fun signOut() {

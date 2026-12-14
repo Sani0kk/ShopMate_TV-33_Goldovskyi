@@ -11,7 +11,7 @@ import com.goldovskyi.shopmate.ui.theme.ShopMateTheme
 
 /** Єдина Activity: усі екрани — це Compose-маршрути всередині ShopApp. */
 class MainActivity : ComponentActivity() {
-    private val viewModel: ShopViewModel by viewModels()
+    private val viewModel: ShopViewModel by viewModels { ShopViewModel.Factory }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
