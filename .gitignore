@@ -12,3 +12,6 @@ captures/
 *.apk
 *.aab
 .DS_Store
+
+# Локальні секрети
+.env

@@ -58,3 +58,14 @@ kotlin {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
+
+// Windows обмежує довжину командного рядка 8191 символом, а 59 бібліотек з повними шляхами
+// його перевищують ("The input line is too long"). Тому у скрипті запуску для Windows
+// замість переліку всіх jar-файлів використовується шаблон lib\*.
+tasks.named<CreateStartScripts>("startScripts") {
+    doLast {
+        windowsScript.writeText(
+            windowsScript.readText().replace(Regex("set CLASSPATH=.*")) { "set CLASSPATH=%APP_HOME%\\lib\\*" }
+        )
+    }
+}

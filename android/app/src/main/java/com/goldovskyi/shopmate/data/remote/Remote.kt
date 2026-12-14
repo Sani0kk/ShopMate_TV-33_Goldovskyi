@@ -1,6 +1,7 @@
 package com.goldovskyi.shopmate.data.remote
 
 import android.content.Context
+import com.goldovskyi.shopmate.BuildConfig
 import com.goldovskyi.shopmate.data.local.entity.CouponEntity
 import com.goldovskyi.shopmate.data.local.entity.OfferEntity
 import com.goldovskyi.shopmate.data.local.entity.OrderEntity
@@ -34,8 +35,8 @@ import java.util.concurrent.TimeUnit
  * DTO мають ті самі поля, що й на сервері (server/.../model/Dto.kt).
  */
 
-/** Адреса сервера. 10.0.2.2 — це комп'ютер, на якому запущено емулятор Android. */
-const val BASE_URL = "http://10.0.2.2:8080/"
+/** Адреса сервера задається в app/build.gradle.kts (за замовчуванням 10.0.2.2 — комп'ютер з емулятором). */
+val BASE_URL: String = BuildConfig.SERVER_URL
 
 @Serializable
 data class OfferDto(
@@ -52,6 +53,9 @@ data class ProductDto(
 
 @Serializable
 data class ReviewDto(val id: Long, val productId: Long, val author: String, val rating: Int, val text: String, val date: String)
+
+@Serializable
+data class NewReviewRequest(val rating: Int, val text: String)
 
 @Serializable
 data class ProductDetailsDto(val product: ProductDto, val reviews: List<ReviewDto>)
@@ -98,6 +102,7 @@ interface ShopApi {
     @GET("api/products") suspend fun products(): List<ProductDto>
     @GET("api/products/{id}") suspend fun product(@Path("id") id: Long): ProductDetailsDto
     @GET("api/products/barcode/{code}") suspend fun byBarcode(@Path("code") code: String): ProductDto
+    @POST("api/products/{id}/reviews") suspend fun addReview(@Path("id") id: Long, @Body body: NewReviewRequest): ReviewDto
     @GET("api/coupons") suspend fun coupons(): List<CouponDto>
     @POST("api/auth/register") suspend fun register(@Body body: RegisterRequest): AuthResponse
     @POST("api/auth/login") suspend fun login(@Body body: LoginRequest): AuthResponse

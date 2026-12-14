@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
+import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.slf4j.LoggerFactory
 import java.sql.DriverManager
@@ -14,8 +15,17 @@ import java.sql.DriverManager
 object DatabaseFactory {
     private val log = LoggerFactory.getLogger("Database")
 
+    /** Поточна база. Запити явно вказують її, а не покладаються на «базу за замовчуванням» Exposed. */
+    @Volatile lateinit var database: Database
+        private set
+    private var dataSource: HikariDataSource? = null
+
     fun init(url: String, user: String, password: String): Database {
-        if (url.startsWith("jdbc:postgresql")) ensurePostgresDatabase(url, user, password)
+        if (url.startsWith("jdbc:postgresql")) {
+            // Пароль не зберігається в репозиторії: його передають змінною середовища DB_PASSWORD
+            if (password.isEmpty()) error("Не задано пароль до PostgreSQL. Встановіть змінну середовища DB_PASSWORD")
+            ensurePostgresDatabase(url, user, password)
+        }
         val config = HikariConfig().apply {
             jdbcUrl = url
             username = user
@@ -24,7 +34,11 @@ object DatabaseFactory {
             isAutoCommit = false
             transactionIsolation = "TRANSACTION_READ_COMMITTED"
         }
-        val db = Database.connect(HikariDataSource(config))
+        dataSource?.close() // повторна ініціалізація (у тестах кожен тест має свою базу)
+        val ds = HikariDataSource(config).also { dataSource = it }
+        val db = Database.connect(ds)
+        TransactionManager.defaultDatabase = db
+        database = db
         transaction(db) { SchemaUtils.create(*allTables) }
         log.info("База даних готова: {}", url)
         return db
@@ -48,4 +62,5 @@ object DatabaseFactory {
 }
 
 /** Виконати запит до бази в окремому потоці введення-виведення, не блокуючи обробку інших запитів. */
-suspend fun <T> dbQuery(block: suspend () -> T): T = newSuspendedTransaction(Dispatchers.IO) { block() }
+suspend fun <T> dbQuery(block: suspend () -> T): T =
+    newSuspendedTransaction(Dispatchers.IO, DatabaseFactory.database) { block() }

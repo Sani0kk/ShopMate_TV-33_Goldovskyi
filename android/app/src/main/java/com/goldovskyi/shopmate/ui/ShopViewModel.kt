@@ -171,6 +171,10 @@ class ShopViewModel(
         }
     }
 
+    fun addReview(productId: Long, rating: Int, text: String, onResult: (Result<Review>) -> Unit) {
+        viewModelScope.launch { onResult(repository.addReview(productId, rating, text)) }
+    }
+
     fun signIn(email: String, password: String, onResult: (Result<User>) -> Unit) {
         viewModelScope.launch { onResult(repository.signIn(email, password)) }
     }

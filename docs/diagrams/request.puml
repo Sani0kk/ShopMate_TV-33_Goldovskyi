@@ -1,0 +1,41 @@
+@startuml
+scale 1.6
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #37474F
+skinparam activity {
+  BackgroundColor #E8EAF6
+  BorderColor #3949AB
+  DiamondBackgroundColor #FFF3E0
+  DiamondBorderColor #E65100
+}
+start
+:HTTP-запит від додатку\n(Netty, порт 8080);
+:CallLogging: запис у журнал\n«POST /api/orders -> 201»;
+if (Маршрут потребує входу?) then (так)
+  :Authentication (Bearer):\nтокен → sessions → users;
+  if (Токен знайдено?) then (ні)
+    #FFEBEE:401 «Потрібно увійти в акаунт»;
+    stop
+  endif
+endif
+:ContentNegotiation:\nJSON → Kotlin-об'єкт (call.receive);
+if (JSON коректний?) then (ні)
+  #FFEBEE:400 «Некоректний запит»;
+  stop
+endif
+:Маршрут: перевірка параметрів\n(id, rating 1–5, текст);
+:Сервіс: бізнес-правила\n(кошик, доставка, купон, залишок);
+:Репозиторій: dbQuery { ... }\nтранзакція Exposed на Dispatchers.IO;
+if (ApiException?) then (так)
+  :ROLLBACK транзакції;
+  #FFEBEE:StatusPages: 400 / 404 / 409\n{"error": "текст українською"};
+  stop
+else (ні)
+  :COMMIT;
+  #E8F5E9:200 OK / 201 Created\nJSON-відповідь;
+  stop
+endif
+@enduml

@@ -45,11 +45,17 @@ class RepositoryContractTest {
 
     private fun res(name: String) = javaClass.classLoader!!.getResource("contract/$name")!!.readText()
 
+    /** Підміна відповіді на конкретний запит: код і тіло. */
+    private val overrides = mutableMapOf<String, Pair<Int, String>>()
+
     @Before
     fun setUp() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
+                overrides["${request.method} ${request.path}"]?.let { (code, body) ->
+                    return MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body)
+                }
                 val body = when ("${request.method} ${request.path}") {
                     "GET /api/products" -> res("products.json")
                     "GET /api/products/1" -> res("product1.json")
@@ -119,5 +125,41 @@ class RepositoryContractTest {
         server.shutdown()
         repo.refresh()
         assertTrue(repo.sync.value.error!!.contains("з'єднання"))
+    }
+
+    @Test
+    fun reviewIsSentWithTokenAndShownImmediately() = runBlocking {
+        withTimeout(10_000) {
+            repo.refresh()
+            // без входу відгук не надсилається на сервер
+            assertTrue(repo.addReview(1, 5, "Супер").isFailure)
+            assertTrue(requests.none { it.path == "/api/products/1/reviews" })
+
+            overrides["POST /api/products/1/reviews"] = 201 to
+                """{"id":77,"productId":1,"author":"Олександр","rating":5,"text":"Супер","date":"14.12.2026"}"""
+            repo.signIn("o@test.ua", "secret1").getOrThrow()
+            val review = repo.addReview(1, 5, "  Супер ").getOrThrow()
+            assertEquals(77L, review.id)
+            val sent = requests.last { it.path == "/api/products/1/reviews" }
+            assertEquals("Bearer test-token", sent.getHeader("Authorization"))
+            assertEquals("""{"rating":5,"text":"Супер"}""", sent.body.readUtf8())
+            assertTrue(repo.reviews(1).first { list -> list.any { it.id == 77L } }.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun serverRejectionIsShownAndCartIsKept() = runBlocking {
+        withTimeout(10_000) {
+            repo.refresh()
+            val phone = repo.products.first { it.isNotEmpty() }.first { it.id == 1L }
+            repo.addToCart(1, phone.offers.first { it.inStock }.id)
+            repo.cart.first { it.isNotEmpty() }
+            repo.signIn("o@test.ua", "secret1").getOrThrow()
+            overrides["POST /api/orders"] = 409 to """{"error":"Товару «Test Phone» залишилось лише 1 шт."}"""
+            val result = repo.placeOrder(DeliveryMethod.PICKUP, PaymentMethod.CARD, "", null)
+            assertEquals("Товару «Test Phone» залишилось лише 1 шт.", result.exceptionOrNull()?.message)
+            // кошик не очищено: користувач може змінити кількість і повторити
+            assertEquals(1, repo.cart.value.size)
+        }
     }
 }

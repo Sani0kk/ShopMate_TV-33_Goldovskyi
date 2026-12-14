@@ -14,6 +14,7 @@ import com.goldovskyi.shopmate.data.model.Product
 import com.goldovskyi.shopmate.data.model.Review
 import com.goldovskyi.shopmate.data.model.User
 import com.goldovskyi.shopmate.data.remote.LoginRequest
+import com.goldovskyi.shopmate.data.remote.NewReviewRequest
 import com.goldovskyi.shopmate.data.remote.OrderItemRequest
 import com.goldovskyi.shopmate.data.remote.OrderRequest
 import com.goldovskyi.shopmate.data.remote.RegisterRequest
@@ -169,6 +170,14 @@ class OfflineFirstShopRepository(
         db.orderDao().upsertItems(dto.itemEntities())
         cartDao.clear()
         OrderWithItems(dto.toEntity(), dto.itemEntities()).toDomain()
+    }.recoverCatching { throw IllegalStateException(it.userMessage()) }
+
+    /** Відгук надсилається на сервер, а збережений сервером відгук одразу записується в Room — картка товару оновиться сама. */
+    override suspend fun addReview(productId: Long, rating: Int, text: String): Result<Review> = runCatching {
+        if (session.token == null) error("Щоб написати відгук, увійдіть в акаунт")
+        val dto = api.addReview(productId, NewReviewRequest(rating, text.trim()))
+        catalog.upsertReviews(listOf(dto.toEntity()))
+        dto.toEntity().toDomain()
     }.recoverCatching { throw IllegalStateException(it.userMessage()) }
 
     override suspend fun signIn(email: String, password: String): Result<User> = authenticate {

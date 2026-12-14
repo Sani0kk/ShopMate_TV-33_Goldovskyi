@@ -17,6 +17,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.Savings
@@ -69,6 +78,8 @@ fun ProductScreen(viewModel: ShopViewModel, productId: Long, onBack: () -> Unit,
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val isFavorite = product.id in wishlist
+    val user by viewModel.user.collectAsStateWithLifecycle()
+    var writing by remember { mutableStateOf(false) }
 
     fun add(offer: StoreOffer) {
         viewModel.addToCart(product.id, offer.id)
@@ -93,6 +104,19 @@ fun ProductScreen(viewModel: ShopViewModel, productId: Long, onBack: () -> Unit,
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
+        if (writing) {
+            ReviewDialog(
+                onDismiss = { writing = false },
+                onSend = { rating, text, onError ->
+                    viewModel.addReview(product.id, rating, text) { result ->
+                        result.onSuccess {
+                            writing = false
+                            scope.launch { snackbar.showSnackbar("Дякуємо! Відгук опубліковано") }
+                        }.onFailure { onError(it.message ?: "Не вдалося надіслати відгук") }
+                    }
+                },
+            )
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(16.dp),
@@ -132,7 +156,15 @@ fun ProductScreen(viewModel: ShopViewModel, productId: Long, onBack: () -> Unit,
                     }
                 }
             }
-            item { Text("Відгуки (${reviews.size})", style = MaterialTheme.typography.titleMedium) }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Відгуки (${reviews.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        if (user == null) scope.launch { snackbar.showSnackbar("Щоб написати відгук, увійдіть в акаунт у розділі «Профіль»") }
+                        else writing = true
+                    }) { Text("Написати відгук") }
+                }
+            }
             if (reviews.isEmpty()) {
                 item { Text("Відгуків ще немає", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -151,6 +183,51 @@ fun ProductScreen(viewModel: ShopViewModel, productId: Long, onBack: () -> Unit,
             }
         }
     }
+}
+
+/** Діалог нового відгуку: оцінка зірками і текст. Надсилання — на сервер, тому результат асинхронний. */
+@Composable
+private fun ReviewDialog(onDismiss: () -> Unit, onSend: (rating: Int, text: String, onError: (String) -> Unit) -> Unit) {
+    var rating by remember { mutableIntStateOf(0) }
+    var text by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ваш відгук") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Оцінка", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row {
+                    (1..5).forEach { i ->
+                        IconButton(onClick = { rating = i }) {
+                            Icon(
+                                if (i <= rating) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                                contentDescription = "$i з 5",
+                                tint = if (i <= rating) Color(0xFFE2B203) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it.take(500) },
+                    label = { Text("Що сподобалось або ні?") },
+                    minLines = 3, modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    sending = true; error = null
+                    onSend(rating, text) { message -> sending = false; error = message }
+                },
+                enabled = rating > 0 && text.isNotBlank() && !sending,
+            ) { Text(if (sending) "Надсилання…" else "Надіслати") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
+    )
 }
 
 /** Порівняння цін: пропозиції всіх магазинів від найдешевшої до найдорожчої. */

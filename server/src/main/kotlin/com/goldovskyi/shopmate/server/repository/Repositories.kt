@@ -28,6 +28,8 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.like
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.andWhere
 import org.jetbrains.exposed.sql.count
+import org.jetbrains.exposed.sql.update
+import com.goldovskyi.shopmate.server.service.ApiException
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.lowerCase
 import org.jetbrains.exposed.sql.or
@@ -143,7 +145,12 @@ class OrderRepository {
             }
     }
 
+    /**
+     * Створення замовлення однією транзакцією: списання залишку і запис замовлення
+     * або виконуються разом, або (якщо товару не вистачає) не виконуються зовсім.
+     */
     suspend fun create(userId: Long, items: List<PricedItem>, subtotal: Double, discount: Double, deliveryPrice: Double, status: String, delivery: String, payment: String, address: String, coupon: String?): Long = dbQuery {
+        reserveStock(items)
         val orderId = Orders.insert {
             it[Orders.userId] = userId; it[date] = java.time.LocalDate.now().toString()
             it[Orders.subtotal] = subtotal; it[Orders.discount] = discount; it[Orders.deliveryPrice] = deliveryPrice
@@ -157,6 +164,25 @@ class OrderRepository {
             }
         }
         orderId
+    }
+
+    /**
+     * Списує залишок товарів. Рядки товарів блокуються (SELECT ... FOR UPDATE),
+     * тож два одночасні замовлення не продадуть останню одиницю двічі.
+     * Коли залишок закінчується, усі пропозиції товару стають «немає в наявності».
+     */
+    private fun reserveStock(items: List<PricedItem>) {
+        items.groupBy { it.productId }.forEach { (productId, list) ->
+            val wanted = list.sumOf { it.quantity }
+            val stock = Products.select(Products.stock).where { Products.id eq productId }.forUpdate()
+                .single()[Products.stock]
+            if (wanted > stock) {
+                val title = list.first().title
+                throw ApiException(409, if (stock == 0) "Товар «$title» закінчився" else "Товару «$title» залишилось лише $stock шт.")
+            }
+            Products.update({ Products.id eq productId }) { it[Products.stock] = stock - wanted }
+            if (stock - wanted == 0) Offers.update({ Offers.productId eq productId }) { it[inStock] = false }
+        }
     }
 
     suspend fun forUser(userId: Long): List<OrderDto> = dbQuery {

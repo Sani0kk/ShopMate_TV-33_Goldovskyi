@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -53,6 +54,8 @@ interface ShopRepository {
     fun toggleWishlist(productId: Long)
     fun findCoupon(code: String): Coupon?
     suspend fun placeOrder(delivery: DeliveryMethod, payment: PaymentMethod, address: String, coupon: Coupon?): Result<Order>
+    /** Новий відгук про товар (лише для користувача, що увійшов). */
+    suspend fun addReview(productId: Long, rating: Int, text: String): Result<Review>
     suspend fun signIn(email: String, password: String): Result<User>
     suspend fun register(name: String, email: String, password: String): Result<User>
     fun signOut()
@@ -75,7 +78,8 @@ class InMemoryShopRepository : ShopRepository {
     override val sync: StateFlow<SyncState> = MutableStateFlow(SyncState())
 
     override fun product(id: Long) = _products.value.firstOrNull { it.id == id }
-    override fun reviews(productId: Long): Flow<List<Review>> = flowOf(SampleData.reviews.filter { it.productId == productId })
+    private val _reviews = MutableStateFlow(SampleData.reviews)
+    override fun reviews(productId: Long): Flow<List<Review>> = _reviews.map { list -> list.filter { it.productId == productId } }
 
     override suspend fun refresh() = Unit
     override suspend fun refreshProduct(id: Long) = Unit
@@ -124,6 +128,13 @@ class InMemoryShopRepository : ShopRepository {
         _orders.update { listOf(order) + it }
         _cart.value = emptyList()
         return Result.success(order)
+    }
+
+    override suspend fun addReview(productId: Long, rating: Int, text: String): Result<Review> {
+        val author = _user.value?.name ?: return Result.failure(IllegalStateException("Щоб написати відгук, увійдіть в акаунт"))
+        val review = Review(System.currentTimeMillis(), productId, author, rating, text, "14.12.2026")
+        _reviews.update { listOf(review) + it }
+        return Result.success(review)
     }
 
     override suspend fun signIn(email: String, password: String): Result<User> {

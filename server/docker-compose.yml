@@ -1,0 +1,33 @@
+# Сервер ShopMate разом з базою PostgreSQL: docker compose up -d
+# Пароль до бази береться з файлу .env поруч (рядок DB_PASSWORD=...), у репозиторій він не потрапляє.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: shopmate
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Задайте DB_PASSWORD у файлі .env}
+      POSTGRES_DB: shopmate
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shopmate"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  server:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/shopmate
+      DB_USER: shopmate
+      DB_PASSWORD: ${DB_PASSWORD}
+      PORT: "8080"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
